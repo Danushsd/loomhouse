@@ -1,0 +1,535 @@
+import React, { useState, useEffect } from 'react';
+import Navbar from './components/Navigationbar';
+import AuthPage from './pages/AuthPage';
+import ProductsPage from './pages/ProductsPage';
+import MyOrdersPage from './pages/MyOrdersPage';
+import AboutUsPage from './pages/AboutUsPage';
+import ProfilePage from './pages/ProfilePage';
+import { apiRequest } from './api';
+
+export default function App() {
+  // Restore logged-in user from localStorage on page refresh
+  const [user, setUser] = useState(() => {
+    const saved = localStorage.getItem('loomhouse_user');
+    return saved ? JSON.parse(saved) : null;
+  });
+
+  const [activeTab, setActiveTab] = useState('products');
+  const [products, setProducts] = useState([]);
+  const [loadingProducts, setLoadingProducts] = useState(true);
+  const [orders, setOrders] = useState([]);
+
+  const [cart, setCart] = useState(() => {
+    const saved = localStorage.getItem('loomhouse_cart');
+    return saved ? JSON.parse(saved) : [];
+  });
+
+  useEffect(() => {
+    localStorage.setItem('loomhouse_cart', JSON.stringify(cart));
+  }, [cart]);
+
+  const handleAddToCart = (product, size, quantity) => {
+    setCart((prev) => {
+      const existingIndex = prev.findIndex(
+        (item) => item.productId === product.id && item.size === size
+      );
+      if (existingIndex > -1) {
+        const updated = [...prev];
+        updated[existingIndex] = {
+          ...updated[existingIndex],
+          quantity: updated[existingIndex].quantity + quantity,
+        };
+        return updated;
+      }
+      return [
+        ...prev,
+        {
+          productId: product.id,
+          name: product.name,
+          category: product.category,
+          price: Number(product.price),
+          image_url: product.image_url || '',
+          size,
+          quantity,
+        },
+      ];
+    });
+  };
+
+  const handleUpdateCartQty = (productId, size, newQty) => {
+    if (newQty <= 0) {
+      setCart((prev) => prev.filter((item) => !(item.productId === productId && item.size === size)));
+      return;
+    }
+    setCart((prev) =>
+      prev.map((item) =>
+        item.productId === productId && item.size === size
+          ? { ...item, quantity: newQty }
+          : item
+      )
+    );
+  };
+
+  const handleRemoveFromCart = (productId, size) => {
+    setCart((prev) => prev.filter((item) => !(item.productId === productId && item.size === size)));
+  };
+
+  const handleCheckoutCart = async () => {
+    for (const item of cart) {
+      await handlePlaceOrder({
+        productId: item.productId,
+        size: item.size,
+        quantity: item.quantity,
+      });
+    }
+    setCart([]);
+    setActiveTab('orders');
+  };
+
+  const totalCartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+
+  // Fetch live product catalog from PostgreSQL
+  const loadProducts = async () => {
+    try {
+      setLoadingProducts(true);
+      const data = await apiRequest('/products');
+      setProducts(data);
+    } catch (err) {
+      console.error('Failed to load products:', err.message);
+    } finally {
+      setLoadingProducts(false);
+    }
+  };
+
+  // Fetch logged-in customer's orders from PostgreSQL
+  const loadOrders = async () => {
+    try {
+      const data = await apiRequest('/orders');
+      setOrders(data);
+    } catch (err) {
+      console.error('Failed to load orders:', err.message);
+    }
+  };
+
+  // Load products once when app starts
+  useEffect(() => {
+    loadProducts();
+  }, []);
+
+  // Load customer's orders whenever user logs in
+  useEffect(() => {
+    if (user) {
+      loadOrders();
+    } else {
+      setOrders([]);
+    }
+  }, [user]);
+
+  const handleLogout = () => {
+    localStorage.removeItem('loomhouse_token');
+    localStorage.removeItem('loomhouse_user');
+    setUser(null);
+  };
+
+  // Places an order in PostgreSQL, refreshes live stock, and opens My Orders
+  const handlePlaceOrder = async ({ productId, size, quantity }) => {
+    const createdOrder = await apiRequest('/orders', {
+      method: 'POST',
+      body: JSON.stringify({ productId, size, quantity }),
+    });
+
+    setOrders((prev) => [createdOrder, ...prev]);
+    await loadProducts();
+    setActiveTab('orders');
+  };
+
+  // Cancels a Pending order in PostgreSQL and refreshes restored stock
+  const handleCancelOrder = async (orderId) => {
+    try {
+      await apiRequest(`/orders/${orderId}/cancel`, { method: 'PUT' });
+      setOrders((prev) =>
+        prev.map((order) =>
+          order.id === orderId ? { ...order, status: 'Cancelled' } : order
+        )
+      );
+      await loadProducts();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  if (!user) {
+    return (
+      <AuthPage
+        onAuthSuccess={(loggedInUser) => {
+          setUser(loggedInUser);
+          setActiveTab('products');
+        }}
+      />
+    );
+  }
+
+  return (
+    <div>
+      <Navbar
+        user={user}
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        onLogout={handleLogout}
+        cartCount={totalCartCount}
+      />
+
+      <main className="page-container">
+        {activeTab === 'products' && (
+          <ProductsPage
+            user={user}
+            products={products}
+            loading={loadingProducts}
+            onPlaceOrder={handlePlaceOrder}
+            onAddToCart={handleAddToCart}
+            onGoToCart={() => setActiveTab('cart')}
+          />
+        )}
+
+        {activeTab === 'orders' && (
+          <MyOrdersPage orders={orders} onCancelOrder={handleCancelOrder} />
+        )}
+
+        {activeTab === 'cart' && (
+          <CartPage
+            cart={cart}
+            onUpdateQty={handleUpdateCartQty}
+            onRemove={handleRemoveFromCart}
+            onCheckout={handleCheckoutCart}
+            onBrowseProducts={() => setActiveTab('products')}
+          />
+        )}
+
+        {activeTab === 'about' && <AboutUsPage />}
+
+        {activeTab === 'chat' && <ChatWithUsPage user={user} />}
+
+        {activeTab === 'profile' && (
+          <ProfilePage user={user} onUpdateUser={(updated) => setUser(updated)} />
+        )}
+      </main>
+    </div>
+  );
+}
+
+/* ============================================================
+   CART PAGE (Defined outside App so state & focus stay stable)
+   ============================================================ */
+function CartPage({ cart, onUpdateQty, onRemove, onCheckout, onBrowseProducts }) {
+  const [checkingOut, setCheckingOut] = useState(false);
+  const [error, setError] = useState('');
+
+  const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+
+  const handleProceed = async () => {
+    setError('');
+    try {
+      setCheckingOut(true);
+      await onCheckout();
+    } catch (err) {
+      setError(err.message || 'Checkout failed.');
+    } finally {
+      setCheckingOut(false);
+    }
+  };
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Your Cart</h1>
+          <p className="page-subtitle">
+            {cart.length === 0
+              ? 'Your cart is currently empty'
+              : `${cart.reduce((s, i) => s + i.quantity, 0)} item(s) ready to order`}
+          </p>
+        </div>
+        <button className="btn-secondary" onClick={onBrowseProducts}>
+          Continue Shopping
+        </button>
+      </div>
+
+      {error && (
+        <div
+          style={{
+            background: '#f8e0da',
+            color: '#a63a24',
+            padding: '10px 14px',
+            borderRadius: '8px',
+            fontSize: '13px',
+            marginBottom: '16px',
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      {cart.length === 0 ? (
+        <div className="card" style={{ textAlign: 'center', padding: '40px 20px' }}>
+          <p style={{ color: 'var(--text-muted)', marginBottom: '16px' }}>
+            No items in your cart yet. Browse products and click &ldquo;Add to Cart&rdquo;.
+          </p>
+          <button className="btn-primary" onClick={onBrowseProducts}>
+            Browse Products
+          </button>
+        </div>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr', gap: '24px', alignItems: 'start' }}>
+          <div className="card">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Size</th>
+                  <th>Price</th>
+                  <th>Qty</th>
+                  <th>Subtotal</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {cart.map((item) => (
+                  <tr key={`${item.productId}-${item.size}`}>
+                    <td style={{ fontWeight: 600 }}>{item.name}</td>
+                    <td>{item.size}</td>
+                    <td>₹{item.price.toLocaleString('en-IN')}</td>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ padding: '2px 8px' }}
+                          onClick={() => onUpdateQty(item.productId, item.size, item.quantity - 1)}
+                        >
+                          -
+                        </button>
+                        <span>{item.quantity}</span>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ padding: '2px 8px' }}
+                          onClick={() => onUpdateQty(item.productId, item.size, item.quantity + 1)}
+                        >
+                          +
+                        </button>
+                      </div>
+                    </td>
+                    <td style={{ fontWeight: 600 }}>
+                      ₹{(item.price * item.quantity).toLocaleString('en-IN')}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        onClick={() => onRemove(item.productId, item.size)}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: '#b91c1c',
+                          cursor: 'pointer',
+                          fontSize: '13px',
+                          fontWeight: 500,
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="card">
+            <h3 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '16px' }}>
+              Order Summary
+            </h3>
+            <div style={{ display: 'grid', gap: '10px', fontSize: '14px', marginBottom: '18px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Subtotal</span>
+                <span>₹{subtotal.toLocaleString('en-IN')}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Shipping</span>
+                <span style={{ color: '#166534', fontWeight: 500 }}>Free</span>
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  borderTop: '1px solid var(--border-color)',
+                  paddingTop: '12px',
+                  fontWeight: 700,
+                  fontSize: '16px',
+                }}
+              >
+                <span>Total</span>
+                <span>₹{subtotal.toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ width: '100%', justifyContent: 'center' }}
+              disabled={checkingOut}
+              onClick={handleProceed}
+            >
+              {checkingOut ? 'Placing order...' : `Place Order · ₹${subtotal.toLocaleString('en-IN')}`}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ============================================================
+   CHAT WITH US PAGE (Defined outside App so input keeps focus)
+   ============================================================ */
+function ChatWithUsPage({ user }) {
+  const [messages, setMessages] = useState([
+    {
+      id: 1,
+      sender: 'support',
+      text: `Hi ${user?.username || 'there'}! Welcome to LOOMHOUSE Support. How can we help you with sizing, orders, or fabrics today?`,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    },
+  ]);
+  const [input, setInput] = useState('');
+
+  const quickTopics = [
+    'Track my order',
+    'Size & fit guide',
+    'Return / exchange policy',
+    'Fabric & wash care',
+  ];
+
+  const getAutoReply = (text) => {
+    const q = text.toLowerCase();
+    if (q.includes('order') || q.includes('track')) {
+      return 'You can check live fulfillment status anytime in the "My Orders" tab at the top. Orders are dispatched within 24–48 hours.';
+    }
+    if (q.includes('size') || q.includes('fit')) {
+      return 'Our garments follow standard Indian regular-fit sizing (S, M, L, XL). If you prefer a relaxed drape, we recommend sizing up.';
+    }
+    if (q.includes('return') || q.includes('exchange')) {
+      return 'We offer hassle-free 7-day exchanges and returns for unworn items with original tags intact.';
+    }
+    if (q.includes('fabric') || q.includes('wash') || q.includes('care')) {
+      return 'Most LOOMHOUSE essentials are crafted from 100% breathable combed cotton. Machine wash cold and dry in shade for best longevity.';
+    }
+    return 'Thanks for reaching out! A LOOMHOUSE support specialist has noted your message and will follow up shortly. You can also reach us at support@loomhouse.in.';
+  };
+
+  const sendMessage = (textToSend) => {
+    const trimmed = textToSend.trim();
+    if (!trimmed) return;
+
+    const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setMessages((prev) => [...prev, { id: Date.now(), sender: 'user', text: trimmed, time: now }]);
+    setInput('');
+
+    setTimeout(() => {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now() + 1,
+          sender: 'support',
+          text: getAutoReply(trimmed),
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ]);
+    }, 400);
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    sendMessage(input);
+  };
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Chat with Us</h1>
+          <p className="page-subtitle">Instant assistance from the LOOMHOUSE team</p>
+        </div>
+      </div>
+
+      <div className="card" style={{ maxWidth: '720px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
+          {quickTopics.map((topic) => (
+            <button
+              key={topic}
+              type="button"
+              className="filter-pill"
+              style={{ fontSize: '12.5px', padding: '6px 14px' }}
+              onClick={() => sendMessage(topic)}
+            >
+              {topic}
+            </button>
+          ))}
+        </div>
+
+        <div
+          style={{
+            height: '320px',
+            overflowY: 'auto',
+            backgroundColor: '#f8f7f4',
+            border: '1px solid var(--border-color)',
+            borderRadius: '12px',
+            padding: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+            marginBottom: '14px',
+          }}
+        >
+          {messages.map((m) => {
+            const isUser = m.sender === 'user';
+            return (
+              <div
+                key={m.id}
+                style={{
+                  alignSelf: isUser ? 'flex-end' : 'flex-start',
+                  maxWidth: '78%',
+                  backgroundColor: isUser ? 'var(--green-dark, #1f4d3a)' : '#ffffff',
+                  color: isUser ? '#ffffff' : 'var(--text-primary, #161817)',
+                  border: isUser ? 'none' : '1px solid var(--border-color, #e5e7eb)',
+                  borderRadius: '14px',
+                  padding: '10px 14px',
+                  fontSize: '13.5px',
+                  lineHeight: 1.45,
+                }}
+              >
+                <div>{m.text}</div>
+                <div style={{ fontSize: '10.5px', opacity: 0.7, marginTop: '4px', textAlign: 'right' }}>
+                  {m.time}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <form onSubmit={handleSubmit} style={{ display: 'flex', gap: '10px' }}>
+          <input
+            type="text"
+            className="form-input"
+            placeholder="Type your question about orders, sizes, or products..."
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            style={{ flex: 1 }}
+          />
+          <button type="submit" className="btn-primary">
+            Send
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}

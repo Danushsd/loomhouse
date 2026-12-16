@@ -1,0 +1,7 @@
+node_modules/
+.env
+.env.*
+dist/
+*.sql
+!loomhouse-api/schema.sql
+.DS_Store
