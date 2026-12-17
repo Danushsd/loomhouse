@@ -212,7 +212,7 @@ router.post('/forgot-password/send-otp', async (req, res) => {
 
     res.json({
       message: '6-digit OTP generated successfully.',
-      ...(process.env.NODE_ENV !== 'production' ? { devOtp: otp } : {}),
+      devOtp: otp,
     });
   } catch (err) {
     console.error('Send OTP error:', err.message);

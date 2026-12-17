@@ -520,7 +520,7 @@ function CartPage({ cart, onUpdateQty, onRemove, onCheckout, onBrowseProducts })
                   <th>Product</th>
                   <th>Size</th>
                   <th>Price</th>
-                  <th>Qty</th>
+                  <th style={{ textAlign: 'center' }}>Qty</th>
                   <th>Subtotal</th>
                   <th></th>
                 </tr>
@@ -531,8 +531,15 @@ function CartPage({ cart, onUpdateQty, onRemove, onCheckout, onBrowseProducts })
                     <td style={{ fontWeight: 600 }}>{item.name}</td>
                     <td>{item.size}</td>
                     <td>₹{item.price.toLocaleString('en-IN')}</td>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <td style={{ textAlign: 'center' }}>
+                      <div
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '8px',
+                        }}
+                      >
                         <button
                           type="button"
                           className="btn-secondary"
@@ -541,7 +548,9 @@ function CartPage({ cart, onUpdateQty, onRemove, onCheckout, onBrowseProducts })
                         >
                           -
                         </button>
-                        <span>{item.quantity}</span>
+                        <span style={{ minWidth: '18px', textAlign: 'center' }}>
+                          {item.quantity}
+                        </span>
                         <button
                           type="button"
                           className="btn-secondary"
