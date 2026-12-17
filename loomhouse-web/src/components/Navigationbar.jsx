@@ -76,11 +76,7 @@ export default function Navbar({
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('touchstart', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('touchstart', handleClickOutside);
-    };
+    return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
   const getInitials = (name = '') => {
@@ -94,6 +90,7 @@ export default function Navbar({
     );
   };
 
+  // Partial, case-insensitive match on product name, category, or SKU
   const q = searchQuery.trim().toLowerCase();
   const matchedProducts = q
     ? products.filter((p) => {
@@ -115,29 +112,16 @@ export default function Navbar({
 
   const searchActive = isSearchFocused || searchQuery.length > 0;
 
-  const navPillStyle = {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: '6px',
-    lineHeight: 1,
-  };
-
   return (
     <header className="navbar">
       <div className="navbar-left">
-        <div
-          className="brand-logo"
-          onClick={() => setActiveTab('products')}
-          style={{ display: 'inline-flex', alignItems: 'center', lineHeight: 1 }}
-        >
+        <div className="brand-logo" onClick={() => setActiveTab('products')}>
           LOOMHOUSE
         </div>
 
-        <nav className="nav-links" style={{ display: 'flex', alignItems: 'center' }}>
+        <nav className="nav-links">
           <button
             className={`nav-pill ${activeTab === 'products' ? 'active' : ''}`}
-            style={navPillStyle}
             onClick={() => setActiveTab('products')}
           >
             <ProductsNavIcon size={16} />
@@ -146,7 +130,6 @@ export default function Navbar({
 
           <button
             className={`nav-pill ${activeTab === 'orders' ? 'active' : ''}`}
-            style={navPillStyle}
             onClick={() => setActiveTab('orders')}
           >
             <OrdersNavIcon size={16} />
@@ -155,7 +138,6 @@ export default function Navbar({
 
           <button
             className={`nav-pill ${activeTab === 'cart' ? 'active' : ''}`}
-            style={navPillStyle}
             onClick={() => setActiveTab('cart')}
           >
             <CartNavIcon size={16} />
@@ -164,7 +146,6 @@ export default function Navbar({
 
           <button
             className={`nav-pill ${activeTab === 'about' ? 'active' : ''}`}
-            style={navPillStyle}
             onClick={() => setActiveTab('about')}
           >
             <AboutNavIcon size={16} />
@@ -173,7 +154,6 @@ export default function Navbar({
 
           <button
             className={`nav-pill ${activeTab === 'chat' ? 'active' : ''}`}
-            style={navPillStyle}
             onClick={() => setActiveTab('chat')}
           >
             <ChatNavIcon size={16} />
@@ -184,25 +164,14 @@ export default function Navbar({
 
       <div
         className="navbar-right"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '10px',
-          marginLeft: 'auto',
-          flexShrink: 0,
-        }}
+        style={{ display: 'flex', alignItems: 'center', gap: '12px', marginLeft: '16px' }}
       >
-        {/* Live Product Search Bar */}
+        {/* Live Product Search Bar (turns solid white when clicked/active) */}
         <div
           ref={searchRef}
-          className="nav-search-wrapper"
           style={{
             position: 'relative',
-            flex: '1 1 auto',
             width: searchActive ? '210px' : '180px',
-            maxWidth: '100%',
-            display: 'flex',
-            alignItems: 'center',
             transition: 'width 0.18s ease',
           }}
         >
@@ -214,10 +183,8 @@ export default function Navbar({
               transform: 'translateY(-50%)',
               color: searchActive ? '#1f4d3a' : 'rgba(255, 255, 255, 0.82)',
               pointerEvents: 'none',
-              display: 'inline-flex',
+              display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              lineHeight: 1,
               transition: 'color 0.18s ease',
             }}
           >
@@ -242,8 +209,7 @@ export default function Navbar({
             aria-label="Search products"
             style={{
               width: '100%',
-              height: '36px',
-              padding: '0 14px 0 36px',
+              padding: '8px 14px 8px 34px',
               borderRadius: '999px',
               border: searchActive
                 ? '1px solid #ffffff'
@@ -252,7 +218,6 @@ export default function Navbar({
               color: searchActive ? '#161817' : '#ffffff',
               fontSize: '13.5px',
               fontWeight: searchActive ? 500 : 400,
-              lineHeight: 1,
               outline: 'none',
               boxShadow: searchActive ? '0 2px 10px rgba(0, 0, 0, 0.14)' : 'none',
               transition: 'all 0.18s ease',
@@ -261,21 +226,18 @@ export default function Navbar({
 
           {showDropdown && q.length > 0 && (
             <div
-              className="nav-search-dropdown"
               style={{
                 position: 'absolute',
                 top: 'calc(100% + 8px)',
-                left: 0,
                 right: 0,
-                minWidth: '220px',
-                maxWidth: 'calc(100vw - 24px)',
-                maxHeight: '300px',
+                width: '290px',
+                maxHeight: '320px',
                 overflowY: 'auto',
                 backgroundColor: '#f7f4ef',
                 border: '1px solid #dcd6cc',
                 borderRadius: '12px',
                 boxShadow: '0 10px 28px rgba(0, 0, 0, 0.18)',
-                zIndex: 1200,
+                zIndex: 1000,
                 padding: '6px',
               }}
             >
@@ -324,20 +286,17 @@ export default function Navbar({
           )}
         </div>
 
-        {/* Profile Avatar pinned to right corner */}
+        {/* Circle-only Initials Avatar Button */}
         <button
           type="button"
           title="Profile"
           aria-label="Profile"
           onClick={() => setActiveTab('profile')}
           style={{
-            width: '36px',
-            height: '36px',
+            width: '38px',
+            height: '38px',
             borderRadius: '50%',
-            border:
-              activeTab === 'profile'
-                ? '2px solid #ffffff'
-                : '1.5px solid rgba(255, 255, 255, 0.45)',
+            border: activeTab === 'profile' ? '2px solid #ffffff' : '1.5px solid rgba(255, 255, 255, 0.45)',
             backgroundColor: activeTab === 'profile' ? '#ffffff' : 'rgba(255, 255, 255, 0.16)',
             color: activeTab === 'profile' ? '#1f4d3a' : '#ffffff',
             fontWeight: 700,
@@ -347,7 +306,6 @@ export default function Navbar({
             justifyContent: 'center',
             cursor: 'pointer',
             flexShrink: 0,
-            marginLeft: 'auto',
             transition: 'all 0.18s ease',
           }}
         >
