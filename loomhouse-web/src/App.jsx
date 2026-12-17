@@ -38,7 +38,7 @@ export default function App() {
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [orders, setOrders] = useState([]);
   const [screenPhase, setScreenPhase] = useState('visible');
-
+  const [orderSuccessToast, setOrderSuccessToast] = useState(null);
   const [cart, setCart] = useState(() => {
     try {
       const saved = localStorage.getItem('loomhouse_cart');
@@ -168,15 +168,22 @@ export default function App() {
   };
 
   const handleCheckoutCart = async () => {
+    let lastCreatedOrder = null;
     for (const item of cart) {
-      await handlePlaceOrder({
-        productId: item.productId,
-        size: item.size,
-        quantity: item.quantity,
+      const createdOrder = await apiRequest('/orders', {
+        method: 'POST',
+        body: JSON.stringify({
+          productId: item.productId,
+          size: item.size,
+          quantity: item.quantity,
+        }),
       });
+      setOrders((prev) => [createdOrder, ...prev]);
+      lastCreatedOrder = createdOrder;
     }
+    await loadProducts();
     setCart([]);
-    navigateTab('orders');
+    showOrderSuccessAndRedirect(lastCreatedOrder);
   };
 
   const totalCartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -226,6 +233,17 @@ export default function App() {
     }, 200);
   };
 
+  const showOrderSuccessAndRedirect = (createdOrder) => {
+    setOrderSuccessToast({
+      orderNumber: createdOrder?.order_number || createdOrder?.orderNumber || '',
+    });
+
+    setTimeout(() => {
+      setOrderSuccessToast(null);
+      navigateTab('orders');
+    }, 1800);
+  };
+
   const handlePlaceOrder = async ({ productId, size, quantity }) => {
     const createdOrder = await apiRequest('/orders', {
       method: 'POST',
@@ -234,7 +252,7 @@ export default function App() {
 
     setOrders((prev) => [createdOrder, ...prev]);
     await loadProducts();
-    navigateTab('orders');
+    showOrderSuccessAndRedirect(createdOrder);
   };
 
   const handleCancelOrder = async (orderId) => {
@@ -286,8 +304,18 @@ export default function App() {
         user={user}
         activeTab={activeTab}
         setActiveTab={navigateTab}
-        onLogout={handleLogout}
         cartCount={totalCartCount}
+        products={products}
+        onSelectProduct={(product) => {
+          window.history.pushState(
+            { tab: 'products', productId: product.id },
+            '',
+            `#products/${product.id}`
+          );
+          window.dispatchEvent(new PopStateEvent('popstate'));
+          window.scrollTo(0, 0);
+          setActiveTab('products');
+        }}
       />
 
       <main key={activeTab} className="page-container smooth-enter">
@@ -332,10 +360,94 @@ export default function App() {
 
         {activeTab === 'profile' && (
           <div className="ios-sheet-pop">
-            <ProfilePage user={user} onUpdateUser={(updated) => setUser(updated)} />
+            <ProfilePage
+              user={user}
+              onUpdateUser={(updated) => setUser(updated)}
+              onLogout={handleLogout}
+            />
           </div>
         )}
       </main>
+
+      {/* Centered Order Placed Successfully Overlay */}
+      {orderSuccessToast && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(22, 24, 23, 0.35)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+          }}
+        >
+          <div
+            className="ios-sheet-pop"
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '20px',
+              padding: '28px 36px',
+              textAlign: 'center',
+              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.22)',
+              border: '1px solid #e5e0d8',
+              maxWidth: '340px',
+              width: '90%',
+            }}
+          >
+            <div
+              style={{
+                width: '56px',
+                height: '56px',
+                borderRadius: '50%',
+                backgroundColor: '#dcefe2',
+                color: '#1f4d3a',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginBottom: '14px',
+              }}
+            >
+              <svg
+                width="28"
+                height="28"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </div>
+
+            <h2
+              style={{
+                fontSize: '20px',
+                fontWeight: 700,
+                color: '#161817',
+                margin: '0 0 6px 0',
+              }}
+            >
+              Order placed successfully
+            </h2>
+
+            <p
+              style={{
+                fontSize: '13.5px',
+                color: '#6b7280',
+                margin: 0,
+              }}
+            >
+              {orderSuccessToast.orderNumber
+                ? `Order ${orderSuccessToast.orderNumber} confirmed. Redirecting to My Orders…`
+                : 'Redirecting to My Orders…'}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

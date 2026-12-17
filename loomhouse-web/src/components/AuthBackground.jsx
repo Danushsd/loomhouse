@@ -171,7 +171,7 @@ export default function AuthBackground({ paused = false }) {
 
       particles.push({
         x: radius + Math.random() * (width - radius * 2),
-        y: 72 + radius + Math.random() * Math.max(100, height - 72 - radius * 2),
+        y: 80 + radius + Math.random() * Math.max(100, height - 100 - radius * 2),
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
         radius,
@@ -201,19 +201,19 @@ export default function AuthBackground({ paused = false }) {
 
         if (p.x - p.radius < 0) {
           p.x = p.radius;
-          p.vx = Math.abs(p.vx);
+          if (p.vx < 0) p.vx = -p.vx;
         } else if (p.x + p.radius > width) {
           p.x = width - p.radius;
-          p.vx = -Math.abs(p.vx);
+          if (p.vx > 0) p.vx = -p.vx;
         }
 
-        const topBound = 72 + p.radius;
-        if (p.y - p.radius < topBound) {
+        const topBound = 64 + p.radius;
+        if (p.y < topBound) {
           p.y = topBound;
-          p.vy = Math.abs(p.vy);
-        } else if (p.y + p.radius > height) {
+          if (p.vy < 0) p.vy = -p.vy;
+        } else if (p.y > height - p.radius) {
           p.y = height - p.radius;
-          p.vy = -Math.abs(p.vy);
+          if (p.vy > 0) p.vy = -p.vy;
         }
 
         const cx = Math.floor(p.x / cellSize);

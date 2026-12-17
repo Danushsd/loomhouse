@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { apiRequest } from '../api';
 
-export default function ProfilePage({ user, onUpdateUser }) {
+export default function ProfilePage({ user, onUpdateUser, onLogout }) {
   const [formData, setFormData] = useState({
     username: user.username || '',
     email: user.email || '',
@@ -18,6 +18,8 @@ export default function ProfilePage({ user, onUpdateUser }) {
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
 
+  const sanitizePhone = (val) => val.replace(/\D/g, '').slice(0, 10);
+
   const handleSaveDetails = async (e) => {
     e.preventDefault();
     setFeedback({ type: '', text: '' });
@@ -27,11 +29,20 @@ export default function ProfilePage({ user, onUpdateUser }) {
       return;
     }
 
+    const cleanPhone = sanitizePhone(formData.phone);
+    if (!/^\d{10}$/.test(cleanPhone)) {
+      setFeedback({ type: 'error', text: 'Phone number must be exactly 10 digits.' });
+      return;
+    }
+
     try {
       setSaving(true);
       const data = await apiRequest('/auth/profile', {
         method: 'PUT',
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          ...formData,
+          phone: cleanPhone,
+        }),
       });
 
       localStorage.setItem('loomhouse_user', JSON.stringify(data.user));
@@ -134,22 +145,53 @@ export default function ProfilePage({ user, onUpdateUser }) {
             <label className="form-label">Phone number</label>
             <input
               type="tel"
+              inputMode="numeric"
+              maxLength={10}
               className="form-input"
               value={formData.phone}
-              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+              onChange={(e) =>
+                setFormData({ ...formData, phone: sanitizePhone(e.target.value) })
+              }
             />
           </div>
 
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => {
-              setFeedback({ type: '', text: '' });
-              setShowPasswordBox(!showPasswordBox);
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '12px',
+              flexWrap: 'wrap',
+              marginTop: '8px',
             }}
           >
-            Change password
-          </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                setFeedback({ type: '', text: '' });
+                setShowPasswordBox(!showPasswordBox);
+              }}
+            >
+              Change password
+            </button>
+
+            <button
+              type="button"
+              onClick={onLogout}
+              style={{
+                padding: '10px 20px',
+                borderRadius: '999px',
+                border: '1px solid #b91c1c',
+                backgroundColor: '#fef2f2',
+                color: '#b91c1c',
+                fontWeight: 600,
+                fontSize: '14px',
+                cursor: 'pointer',
+              }}
+            >
+              Log out
+            </button>
+          </div>
         </form>
 
         {showPasswordBox && (
