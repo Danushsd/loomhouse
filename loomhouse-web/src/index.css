@@ -1316,3 +1316,66 @@ textarea,
 .loom-tower-bar:nth-child(2) {
   animation-delay: 0.35s;
 }
+@media (max-width: 768px) {
+  .navbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+
+  /* Flatten wrappers so we can place every item cleanly into 3 aligned rows */
+  .navbar-left,
+  .navbar-right {
+    display: contents;
+  }
+
+  /* Row 1: LOOMHOUSE (left) + Profile Avatar (top-right corner) */
+  .brand-logo {
+    order: 1;
+    margin-right: auto;
+  }
+
+  .navbar-right > button[aria-label="Profile"] {
+    order: 2;
+    margin-left: auto;
+  }
+
+  /* Row 2: Full-width Search bar aligned straight on the left */
+  .nav-search-wrapper {
+    order: 3;
+    width: 100% !important;
+    max-width: 100% !important;
+    flex: 1 1 100%;
+    margin: 0;
+  }
+
+  .nav-search-dropdown {
+    position: absolute !important;
+    left: 0 !important;
+    right: 0 !important;
+    top: calc(100% + 6px) !important;
+    width: 100% !important;
+    min-width: 100% !important;
+    max-width: 100% !important;
+    z-index: 1200;
+  }
+
+  /* Row 3: Nav pills starting straight under the Search bar */
+  .nav-links {
+    order: 4;
+    width: 100%;
+    overflow-x: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 0 2px 0;
+    margin: 0;
+  }
+
+  .nav-pill {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+}
