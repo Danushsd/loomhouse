@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { apiRequest } from '../api';
+import AuthBackground from '../components/AuthBackground';
 
-export default function AuthPage({ onAuthSuccess }) {
+export default function AuthPage({ onAuthSuccess, paused = false }) {
   const [isSignUp, setIsSignUp] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -45,7 +46,6 @@ export default function AuthPage({ onAuthSuccess }) {
         body: JSON.stringify(payload),
       });
 
-      // Save JWT token and user details so refreshing the page keeps the user logged in
       localStorage.setItem('loomhouse_token', data.token);
       localStorage.setItem('loomhouse_user', JSON.stringify(data.user));
 
@@ -59,6 +59,7 @@ export default function AuthPage({ onAuthSuccess }) {
 
   return (
     <div className="auth-wrapper">
+      <AuthBackground paused={paused} />
       <div className="auth-header">LOOMHOUSE</div>
 
       <div className="auth-center">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Navbar from './components/Navigationbar';
 import AuthPage from './pages/AuthPage';
 import ProductsPage from './pages/ProductsPage';
@@ -7,28 +7,114 @@ import AboutUsPage from './pages/AboutUsPage';
 import ProfilePage from './pages/ProfilePage';
 import { apiRequest } from './api';
 
+const VALID_TABS = ['products', 'orders', 'cart', 'about', 'chat', 'profile'];
+
+const getInitialTab = () => {
+  const hashTab = window.location.hash.replace('#', '').split('/')[0];
+  return VALID_TABS.includes(hashTab) ? hashTab : 'products';
+};
+
 export default function App() {
-  // Restore logged-in user from localStorage on page refresh
   const [user, setUser] = useState(() => {
-    const saved = localStorage.getItem('loomhouse_user');
-    return saved ? JSON.parse(saved) : null;
+    // Always open the Login page when visiting the bare root URL (no #hash)
+    if (!window.location.hash) {
+      localStorage.removeItem('loomhouse_token');
+      localStorage.removeItem('loomhouse_user');
+      return null;
+    }
+
+    try {
+      const saved = localStorage.getItem('loomhouse_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
   });
 
-  const [activeTab, setActiveTab] = useState('products');
+  const [activeTab, setActiveTab] = useState(getInitialTab);
+  const [productsResetCount, setProductsResetCount] = useState(0);
+  const [ordersResetCount, setOrdersResetCount] = useState(0);
   const [products, setProducts] = useState([]);
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [orders, setOrders] = useState([]);
+  const [screenPhase, setScreenPhase] = useState('visible');
 
   const [cart, setCart] = useState(() => {
-    const saved = localStorage.getItem('loomhouse_cart');
-    return saved ? JSON.parse(saved) : [];
+    try {
+      const saved = localStorage.getItem('loomhouse_cart');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
   });
 
+  const navigateTab = useCallback(
+    (nextTab) => {
+      const targetTab = VALID_TABS.includes(nextTab) ? nextTab : 'products';
+      if (targetTab === 'products') {
+        setProductsResetCount((c) => c + 1);
+      }
+      if (targetTab === 'orders') {
+        setOrdersResetCount((c) => c + 1);
+      }
+      if (activeTab !== targetTab || window.location.hash !== `#${targetTab}`) {
+        window.history.pushState({ tab: targetTab }, '', `#${targetTab}`);
+      }
+      window.scrollTo(0, 0);
+      setActiveTab(targetTab);
+    },
+    [activeTab]
+  );
+
   useEffect(() => {
-    localStorage.setItem('loomhouse_cart', JSON.stringify(cart));
+    if (!user) return;
+
+    const initialTab = getInitialTab();
+    const currentHash = window.location.hash;
+    const preserveSubHash =
+      (initialTab === 'products' && currentHash.startsWith('#products/')) ||
+      (initialTab === 'orders' && currentHash.startsWith('#orders/'));
+
+    if (!preserveSubHash) {
+      window.history.replaceState({ tab: initialTab }, '', `#${initialTab}`);
+    }
+
+    const handlePopState = (event) => {
+      const stateTab = event.state?.tab;
+      const hashTab = window.location.hash.replace('#', '').split('/')[0];
+      const resolvedTab = VALID_TABS.includes(stateTab)
+        ? stateTab
+        : VALID_TABS.includes(hashTab)
+          ? hashTab
+          : 'products';
+
+      window.scrollTo(0, 0);
+      setActiveTab(resolvedTab);
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [user]);
+
+  useEffect(() => {
+    try {
+      const compactCart = cart.map(({ image_url, ...rest }) => ({
+        ...rest,
+        image_url: image_url && !image_url.startsWith('data:') ? image_url : '',
+      }));
+      localStorage.setItem('loomhouse_cart', JSON.stringify(compactCart));
+    } catch (err) {
+      console.warn('Could not persist cart to localStorage:', err.message);
+    }
   }, [cart]);
 
-  const handleAddToCart = (product, size, quantity) => {
+  const handleAddToCart = (productOrPayload, sizeArg, quantityArg) => {
+    const product = productOrPayload?.product || productOrPayload;
+    const size = productOrPayload?.size || sizeArg || 'M';
+    const quantity = Number(productOrPayload?.quantity ?? quantityArg ?? 1);
+
+    if (!product?.id) return;
+
     setCart((prev) => {
       const existingIndex = prev.findIndex(
         (item) => item.productId === product.id && item.size === size
@@ -47,8 +133,11 @@ export default function App() {
           productId: product.id,
           name: product.name,
           category: product.category,
-          price: Number(product.price),
-          image_url: product.image_url || '',
+          price: Number(product.price || 0),
+          image_url:
+            product.image_url && !product.image_url.startsWith('data:')
+              ? product.image_url
+              : '',
           size,
           quantity,
         },
@@ -58,7 +147,9 @@ export default function App() {
 
   const handleUpdateCartQty = (productId, size, newQty) => {
     if (newQty <= 0) {
-      setCart((prev) => prev.filter((item) => !(item.productId === productId && item.size === size)));
+      setCart((prev) =>
+        prev.filter((item) => !(item.productId === productId && item.size === size))
+      );
       return;
     }
     setCart((prev) =>
@@ -71,7 +162,9 @@ export default function App() {
   };
 
   const handleRemoveFromCart = (productId, size) => {
-    setCart((prev) => prev.filter((item) => !(item.productId === productId && item.size === size)));
+    setCart((prev) =>
+      prev.filter((item) => !(item.productId === productId && item.size === size))
+    );
   };
 
   const handleCheckoutCart = async () => {
@@ -83,17 +176,16 @@ export default function App() {
       });
     }
     setCart([]);
-    setActiveTab('orders');
+    navigateTab('orders');
   };
 
   const totalCartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
-  // Fetch live product catalog from PostgreSQL
   const loadProducts = async () => {
     try {
       setLoadingProducts(true);
       const data = await apiRequest('/products');
-      setProducts(data);
+      setProducts(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Failed to load products:', err.message);
     } finally {
@@ -101,22 +193,19 @@ export default function App() {
     }
   };
 
-  // Fetch logged-in customer's orders from PostgreSQL
   const loadOrders = async () => {
     try {
       const data = await apiRequest('/orders');
-      setOrders(data);
+      setOrders(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Failed to load orders:', err.message);
     }
   };
 
-  // Load products once when app starts
   useEffect(() => {
     loadProducts();
   }, []);
 
-  // Load customer's orders whenever user logs in
   useEffect(() => {
     if (user) {
       loadOrders();
@@ -126,12 +215,17 @@ export default function App() {
   }, [user]);
 
   const handleLogout = () => {
-    localStorage.removeItem('loomhouse_token');
-    localStorage.removeItem('loomhouse_user');
-    setUser(null);
+    setScreenPhase('fading-out');
+    setTimeout(() => {
+      localStorage.removeItem('loomhouse_token');
+      localStorage.removeItem('loomhouse_user');
+      window.history.replaceState(null, '', window.location.pathname);
+      window.scrollTo(0, 0);
+      setUser(null);
+      setScreenPhase('visible');
+    }, 200);
   };
 
-  // Places an order in PostgreSQL, refreshes live stock, and opens My Orders
   const handlePlaceOrder = async ({ productId, size, quantity }) => {
     const createdOrder = await apiRequest('/orders', {
       method: 'POST',
@@ -140,10 +234,9 @@ export default function App() {
 
     setOrders((prev) => [createdOrder, ...prev]);
     await loadProducts();
-    setActiveTab('orders');
+    navigateTab('orders');
   };
 
-  // Cancels a Pending order in PostgreSQL and refreshes restored stock
   const handleCancelOrder = async (orderId) => {
     try {
       await apiRequest(`/orders/${orderId}/cancel`, { method: 'PUT' });
@@ -160,39 +253,63 @@ export default function App() {
 
   if (!user) {
     return (
-      <AuthPage
-        onAuthSuccess={(loggedInUser) => {
-          setUser(loggedInUser);
-          setActiveTab('products');
-        }}
-      />
+      <div
+        key="auth-shell"
+        className={`auth-switch-shell ${
+          screenPhase === 'fading-out' ? 'auth-switch-exit' : 'auth-switch-enter'
+        }`}
+      >
+        <AuthPage
+          paused={screenPhase === 'fading-out'}
+          onAuthSuccess={(loggedInUser) => {
+            setScreenPhase('fading-out');
+            setTimeout(() => {
+              window.scrollTo(0, 0);
+              setUser(loggedInUser);
+              setActiveTab('products');
+              setScreenPhase('visible');
+            }, 200);
+          }}
+        />
+      </div>
     );
   }
 
   return (
-    <div>
+    <div
+      key="app-shell"
+      className={`auth-switch-shell ${
+        screenPhase === 'fading-out' ? 'auth-switch-exit' : 'auth-switch-enter'
+      }`}
+    >
       <Navbar
         user={user}
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={navigateTab}
         onLogout={handleLogout}
         cartCount={totalCartCount}
       />
 
-      <main className="page-container">
+      <main key={activeTab} className="page-container smooth-enter">
         {activeTab === 'products' && (
           <ProductsPage
             user={user}
             products={products}
             loading={loadingProducts}
+            resetTrigger={productsResetCount}
             onPlaceOrder={handlePlaceOrder}
             onAddToCart={handleAddToCart}
-            onGoToCart={() => setActiveTab('cart')}
+            onGoToCart={() => navigateTab('cart')}
           />
         )}
 
         {activeTab === 'orders' && (
-          <MyOrdersPage orders={orders} onCancelOrder={handleCancelOrder} />
+          <MyOrdersPage
+            orders={orders}
+            products={products}
+            resetTrigger={ordersResetCount}
+            onCancelOrder={handleCancelOrder}
+          />
         )}
 
         {activeTab === 'cart' && (
@@ -201,25 +318,28 @@ export default function App() {
             onUpdateQty={handleUpdateCartQty}
             onRemove={handleRemoveFromCart}
             onCheckout={handleCheckoutCart}
-            onBrowseProducts={() => setActiveTab('products')}
+            onBrowseProducts={() => navigateTab('products')}
           />
         )}
 
-        {activeTab === 'about' && <AboutUsPage />}
+        {activeTab === 'about' && (
+          <div className="ios-sheet-pop">
+            <AboutUsPage />
+          </div>
+        )}
 
         {activeTab === 'chat' && <ChatWithUsPage user={user} />}
 
         {activeTab === 'profile' && (
-          <ProfilePage user={user} onUpdateUser={(updated) => setUser(updated)} />
+          <div className="ios-sheet-pop">
+            <ProfilePage user={user} onUpdateUser={(updated) => setUser(updated)} />
+          </div>
         )}
       </main>
     </div>
   );
 }
 
-/* ============================================================
-   CART PAGE (Defined outside App so state & focus stay stable)
-   ============================================================ */
 function CartPage({ cart, onUpdateQty, onRemove, onCheckout, onBrowseProducts }) {
   const [checkingOut, setCheckingOut] = useState(false);
   const [error, setError] = useState('');
@@ -242,7 +362,7 @@ function CartPage({ cart, onUpdateQty, onRemove, onCheckout, onBrowseProducts })
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Your Cart</h1>
+          <h1 className="page-title">My Cart</h1>
           <p className="page-subtitle">
             {cart.length === 0
               ? 'Your cart is currently empty'
@@ -256,6 +376,7 @@ function CartPage({ cart, onUpdateQty, onRemove, onCheckout, onBrowseProducts })
 
       {error && (
         <div
+          className="ios-sheet-pop"
           style={{
             background: '#f8e0da',
             color: '#a63a24',
@@ -270,7 +391,7 @@ function CartPage({ cart, onUpdateQty, onRemove, onCheckout, onBrowseProducts })
       )}
 
       {cart.length === 0 ? (
-        <div className="card" style={{ textAlign: 'center', padding: '40px 20px' }}>
+        <div className="card ios-app-open" style={{ textAlign: 'center', padding: '40px 20px' }}>
           <p style={{ color: 'var(--text-muted)', marginBottom: '16px' }}>
             No items in your cart yet. Browse products and click &ldquo;Add to Cart&rdquo;.
           </p>
@@ -279,8 +400,8 @@ function CartPage({ cart, onUpdateQty, onRemove, onCheckout, onBrowseProducts })
           </button>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr', gap: '24px', alignItems: 'start' }}>
-          <div className="card">
+        <div className="cart-layout ios-app-open">
+          <div className="card table-responsive">
             <table className="data-table">
               <thead>
                 <tr>
@@ -374,8 +495,8 @@ function CartPage({ cart, onUpdateQty, onRemove, onCheckout, onBrowseProducts })
 
             <button
               type="button"
-              className="btn-primary"
-              style={{ width: '100%', justifyContent: 'center' }}
+              className="btn-primary action-fx-btn"
+              style={{ width: '100%' }}
               disabled={checkingOut}
               onClick={handleProceed}
             >
@@ -388,9 +509,6 @@ function CartPage({ cart, onUpdateQty, onRemove, onCheckout, onBrowseProducts })
   );
 }
 
-/* ============================================================
-   CHAT WITH US PAGE (Defined outside App so input keeps focus)
-   ============================================================ */
 function ChatWithUsPage({ user }) {
   const [messages, setMessages] = useState([
     {
@@ -401,6 +519,17 @@ function ChatWithUsPage({ user }) {
     },
   ]);
   const [input, setInput] = useState('');
+  const chatBoxRef = useRef(null);
+
+  useEffect(() => {
+    const box = chatBoxRef.current;
+    if (box) {
+      box.scrollTo({
+        top: box.scrollHeight,
+        behavior: 'smooth',
+      });
+    }
+  }, [messages]);
 
   const quickTopics = [
     'Track my order',
@@ -415,7 +544,7 @@ function ChatWithUsPage({ user }) {
       return 'You can check live fulfillment status anytime in the "My Orders" tab at the top. Orders are dispatched within 24–48 hours.';
     }
     if (q.includes('size') || q.includes('fit')) {
-      return 'Our garments follow standard Indian regular-fit sizing (S, M, L, XL). If you prefer a relaxed drape, we recommend sizing up.';
+      return 'Our garments follow standard Indian regular-fit sizing (XS, S, M, L, XL, XXL). If you prefer a relaxed drape, we recommend sizing up.';
     }
     if (q.includes('return') || q.includes('exchange')) {
       return 'We offer hassle-free 7-day exchanges and returns for unworn items with original tags intact.';
@@ -461,7 +590,7 @@ function ChatWithUsPage({ user }) {
         </div>
       </div>
 
-      <div className="card" style={{ maxWidth: '720px' }}>
+      <div className="card ios-app-open" style={{ maxWidth: '720px' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
           {quickTopics.map((topic) => (
             <button
@@ -477,6 +606,7 @@ function ChatWithUsPage({ user }) {
         </div>
 
         <div
+          ref={chatBoxRef}
           style={{
             height: '320px',
             overflowY: 'auto',
@@ -495,9 +625,10 @@ function ChatWithUsPage({ user }) {
             return (
               <div
                 key={m.id}
+                className="ios-sheet-pop"
                 style={{
                   alignSelf: isUser ? 'flex-end' : 'flex-start',
-                  maxWidth: '78%',
+                  maxWidth: '82%',
                   backgroundColor: isUser ? 'var(--green-dark, #1f4d3a)' : '#ffffff',
                   color: isUser ? '#ffffff' : 'var(--text-primary, #161817)',
                   border: isUser ? 'none' : '1px solid var(--border-color, #e5e7eb)',
@@ -523,9 +654,9 @@ function ChatWithUsPage({ user }) {
             placeholder="Type your question about orders, sizes, or products..."
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            style={{ flex: 1 }}
+            style={{ flex: 1, minWidth: 0 }}
           />
-          <button type="submit" className="btn-primary">
+          <button type="submit" className="btn-primary action-fx-btn">
             Send
           </button>
         </form>
