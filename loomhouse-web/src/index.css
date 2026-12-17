@@ -1183,6 +1183,12 @@ textarea,
     gap: 6px;
     padding: 0;
     margin: 0;
+    scrollbar-width: none; /* Firefox */
+    -ms-overflow-style: none; /* IE/Edge */
+  }
+
+  .nav-links::-webkit-scrollbar {
+    display: none; /* Chrome/Safari */
   }
 
   .nav-pill {
@@ -1222,5 +1228,11 @@ textarea,
   .navbar-right > button[aria-label="Profile"] {
     flex-shrink: 0 !important;
     margin-left: 0 !important;
+  }
+
+  /* Force 2 columns on mobile so product cards aren't squished */
+  .products-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 12px !important;
   }
 }
