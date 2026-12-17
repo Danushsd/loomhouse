@@ -1172,6 +1172,12 @@ textarea,
     overflow-x: auto;
     padding-bottom: 4px;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .nav-links::-webkit-scrollbar {
+    display: none;
   }
 
   .page-container {
@@ -1202,6 +1208,30 @@ textarea,
   .nav-pill {
     font-size: 13px;
     padding: 7px 13px;
+  }
+
+  .navbar-right {
+    display: flex !important;
+    width: 100% !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    margin-left: 0 !important;
+    gap: 10px !important;
+  }
+
+  .nav-search-wrapper {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+  }
+
+  .nav-search-dropdown {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    min-width: 100% !important;
+    max-width: 100% !important;
   }
 
   .profile-btn,
@@ -1246,6 +1276,12 @@ textarea,
     padding-bottom: 6px;
     margin-bottom: 18px;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .filter-bar::-webkit-scrollbar {
+    display: none;
   }
 
   .product-grid {
