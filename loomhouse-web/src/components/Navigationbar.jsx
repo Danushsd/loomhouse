@@ -224,20 +224,24 @@ export default function Navbar({
             }}
           />
 
-          {showDropdown && q.length > 0 && (
+         {showDropdown && q.length > 0 && (
             <div
+              className="nav-search-dropdown"
               style={{
                 position: 'absolute',
                 top: 'calc(100% + 8px)',
+                left: 0,
                 right: 0,
-                width: '290px',
+                width: '100%',
+                minWidth: '240px',
+                maxWidth: 'calc(100vw - 28px)',
                 maxHeight: '320px',
                 overflowY: 'auto',
                 backgroundColor: '#f7f4ef',
                 border: '1px solid #dcd6cc',
                 borderRadius: '12px',
                 boxShadow: '0 10px 28px rgba(0, 0, 0, 0.18)',
-                zIndex: 1000,
+                zIndex: 1200,
                 padding: '6px',
               }}
             >
