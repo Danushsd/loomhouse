@@ -141,34 +141,18 @@ export default function AuthPage({ onAuthSuccess, paused = false }) {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  useEffect(() => {
+ useEffect(() => {
     const checkConnection = () => {
-      if (!navigator.onLine) {
-        setIsWeakNetwork(true);
-        return;
-      }
-      const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-      if (conn) {
-        const slow =
-          conn.effectiveType === 'slow-2g' ||
-          conn.effectiveType === '2g' ||
-          (typeof conn.downlink === 'number' && conn.downlink < 0.8);
-        setIsWeakNetwork(slow);
-      } else {
-        setIsWeakNetwork(false);
-      }
+      setIsWeakNetwork(!navigator.onLine);
     };
 
     checkConnection();
     window.addEventListener('online', checkConnection);
     window.addEventListener('offline', checkConnection);
-    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-    conn?.addEventListener?.('change', checkConnection);
 
     return () => {
       window.removeEventListener('online', checkConnection);
       window.removeEventListener('offline', checkConnection);
-      conn?.removeEventListener?.('change', checkConnection);
     };
   }, []);
 
