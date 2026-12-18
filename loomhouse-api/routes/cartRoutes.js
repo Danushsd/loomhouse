@@ -11,16 +11,16 @@ router.get('/', verifyToken, async (req, res) => {
       `SELECT
          c.id,
          c.product_id AS "productId",
-         p.name AS "productName",
+         p.name,
          p.sku,
          p.category,
-         p.price AS "unitPrice",
+         p.price,
          c.size,
          c.quantity
-       FROM cart_items c
-       JOIN products p ON p.id = c.product_id
-       WHERE c.user_id = $1
-       ORDER BY c.created_at DESC`,
+     FROM cart_items c
+     JOIN products p ON p.id = c.product_id
+     WHERE c.user_id = $1
+     ORDER BY c.created_at DESC`,
       [req.user.id]
     );
 
