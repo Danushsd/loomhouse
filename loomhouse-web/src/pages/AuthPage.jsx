@@ -75,6 +75,121 @@ function CircleBackButton({ onClick, ariaLabel = 'Back' }) {
   );
 }
 
+function PasswordInput({ name, autoComplete, placeholder, value, onChange }) {
+  const [show, setShow] = useState(false);
+
+  return (
+    <div style={{ position: 'relative' }}>
+      <input
+        type={show ? 'text' : 'password'}
+        name={name}
+        autoComplete={autoComplete}
+        className="form-input"
+        placeholder={placeholder}
+        value={value}
+        onChange={onChange}
+        style={{ paddingRight: '42px' }}
+      />
+      <button
+        type="button"
+        onClick={() => setShow((prev) => !prev)}
+        aria-label={show ? 'Hide password' : 'Show password'}
+        style={{
+          position: 'absolute',
+          right: '10px',
+          top: '50%',
+          transform: 'translateY(-50%)',
+          background: 'none',
+          border: 'none',
+          padding: '4px',
+          cursor: 'pointer',
+          color: '#6b7280',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        {show ? (
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24" />
+            <line x1="1" y1="1" x2="23" y2="23" />
+          </svg>
+        ) : (
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        )}
+      </button>
+    </div>
+  );
+}
+
+const getPasswordChecks = (pwd) => ({
+  length: pwd.length >= 8,
+  upper: /[A-Z]/.test(pwd),
+  number: /\d/.test(pwd),
+  special: /[^A-Za-z0-9]/.test(pwd),
+});
+
+const validateStrongPassword = (pwd) => {
+  const c = getPasswordChecks(pwd);
+  if (!c.length) return 'Password must be at least 8 characters long.';
+  if (!c.upper) return 'Password must include at least 1 capital letter (A-Z).';
+  if (!c.number) return 'Password must include at least 1 number (0-9).';
+  if (!c.special) return 'Password must include at least 1 special character (e.g. !@#$%).';
+  return null;
+};
+
+function PasswordChecklist({ password }) {
+  if (!password) return null;
+  const checks = getPasswordChecks(password);
+  const items = [
+    { ok: checks.length, label: 'At least 8 characters' },
+    { ok: checks.upper, label: 'At least 1 capital letter (A-Z)' },
+    { ok: checks.number, label: 'At least 1 number (0-9)' },
+    { ok: checks.special, label: 'At least 1 special character (!@#$%)' },
+  ];
+
+  return (
+    <div style={{ marginTop: '6px', display: 'grid', gap: '3px', fontSize: '12px' }}>
+      {items.map((item) => (
+        <div
+          key={item.label}
+          style={{
+            color: item.ok ? '#1f4d3a' : '#6b7280',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            fontWeight: item.ok ? 600 : 400,
+          }}
+        >
+          <span>{item.ok ? '✓' : '•'}</span>
+          <span>{item.label}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const getAuthViewFromHash = () => {
   const hash = window.location.hash;
   if (hash === '#signup') return 'signup';
@@ -141,7 +256,7 @@ export default function AuthPage({ onAuthSuccess, paused = false }) {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
- useEffect(() => {
+  useEffect(() => {
     const checkConnection = () => {
       setIsWeakNetwork(!navigator.onLine);
     };
@@ -271,13 +386,9 @@ export default function AuthPage({ onAuthSuccess, paused = false }) {
       return;
     }
 
-    if (formData.password.length < 8) {
-      setError('Password must be at least 8 characters long.');
-      return;
-    }
-
-    if (!/\d/.test(formData.password)) {
-      setError('Password must include at least one number.');
+    const passwordError = validateStrongPassword(formData.password);
+    if (passwordError) {
+      setError(passwordError);
       return;
     }
 
@@ -358,8 +469,10 @@ export default function AuthPage({ onAuthSuccess, paused = false }) {
   const handleResetPassword = async (e) => {
     e.preventDefault();
     resetMessages();
-    if (!newPassword || newPassword.length < 6) {
-      setError('New password must be at least 6 characters.');
+
+    const passwordError = validateStrongPassword(newPassword);
+    if (passwordError) {
+      setError(passwordError);
       return;
     }
 
@@ -413,7 +526,6 @@ export default function AuthPage({ onAuthSuccess, paused = false }) {
       )}
 
       <div className="auth-center">
-        {/* key triggers the iOS transition on every view/step change */}
         <div key={`${view}-${signupStep}`} className="auth-card ios-sheet-pop">
           {/* ---------------- VIEW 1: LOGIN ---------------- */}
           {view === 'login' && (
@@ -473,11 +585,9 @@ export default function AuthPage({ onAuthSuccess, paused = false }) {
 
                 <div className="form-group">
                   <label className="form-label">Password</label>
-                  <input
-                    type="password"
+                  <PasswordInput
                     name="loomhouse_login_pass"
                     autoComplete="new-password"
-                    className="form-input"
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -705,24 +815,21 @@ export default function AuthPage({ onAuthSuccess, paused = false }) {
 
                   <div className="form-group">
                     <label className="form-label">Password</label>
-                    <input
-                      type="password"
+                    <PasswordInput
                       name="loomhouse_signup_pass"
                       autoComplete="new-password"
-                      className="form-input"
-                      placeholder="Min 8 characters & 1 number"
+                      placeholder="8+ chars, 1 capital, 1 number, 1 symbol"
                       value={formData.password}
                       onChange={(e) => setFormData((p) => ({ ...p, password: e.target.value }))}
                     />
+                    <PasswordChecklist password={formData.password} />
                   </div>
 
                   <div className="form-group">
                     <label className="form-label">Confirm Password</label>
-                    <input
-                      type="password"
+                    <PasswordInput
                       name="loomhouse_signup_confirm_pass"
                       autoComplete="new-password"
-                      className="form-input"
                       placeholder="Re-enter your password"
                       value={formData.confirmPassword}
                       onChange={(e) =>
@@ -849,15 +956,14 @@ export default function AuthPage({ onAuthSuccess, paused = false }) {
                 <form onSubmit={handleResetPassword} autoComplete="off">
                   <div className="form-group">
                     <label className="form-label">New Password</label>
-                    <input
-                      type="password"
+                    <PasswordInput
                       name="loomhouse_new_password"
                       autoComplete="new-password"
-                      className="form-input"
-                      placeholder="Enter new password"
+                      placeholder="8+ chars, 1 capital, 1 number, 1 symbol"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                     />
+                    <PasswordChecklist password={newPassword} />
                   </div>
                   <button
                     type="submit"
