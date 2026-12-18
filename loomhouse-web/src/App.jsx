@@ -39,14 +39,7 @@ export default function App() {
   const [orders, setOrders] = useState([]);
   const [screenPhase, setScreenPhase] = useState('visible');
   const [orderSuccessToast, setOrderSuccessToast] = useState(null);
-  const [cart, setCart] = useState(() => {
-    try {
-      const saved = localStorage.getItem('loomhouse_cart');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [cart, setCart] = useState([]);
 
   const navigateTab = useCallback(
     (nextTab) => {
@@ -96,98 +89,6 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [user]);
 
-  useEffect(() => {
-    try {
-      const compactCart = cart.map(({ image_url, ...rest }) => ({
-        ...rest,
-        image_url: image_url && !image_url.startsWith('data:') ? image_url : '',
-      }));
-      localStorage.setItem('loomhouse_cart', JSON.stringify(compactCart));
-    } catch (err) {
-      console.warn('Could not persist cart to localStorage:', err.message);
-    }
-  }, [cart]);
-
-  const handleAddToCart = (productOrPayload, sizeArg, quantityArg) => {
-    const product = productOrPayload?.product || productOrPayload;
-    const size = productOrPayload?.size || sizeArg || 'M';
-    const quantity = Number(productOrPayload?.quantity ?? quantityArg ?? 1);
-
-    if (!product?.id) return;
-
-    setCart((prev) => {
-      const existingIndex = prev.findIndex(
-        (item) => item.productId === product.id && item.size === size
-      );
-      if (existingIndex > -1) {
-        const updated = [...prev];
-        updated[existingIndex] = {
-          ...updated[existingIndex],
-          quantity: updated[existingIndex].quantity + quantity,
-        };
-        return updated;
-      }
-      return [
-        ...prev,
-        {
-          productId: product.id,
-          name: product.name,
-          category: product.category,
-          price: Number(product.price || 0),
-          image_url:
-            product.image_url && !product.image_url.startsWith('data:')
-              ? product.image_url
-              : '',
-          size,
-          quantity,
-        },
-      ];
-    });
-  };
-
-  const handleUpdateCartQty = (productId, size, newQty) => {
-    if (newQty <= 0) {
-      setCart((prev) =>
-        prev.filter((item) => !(item.productId === productId && item.size === size))
-      );
-      return;
-    }
-    setCart((prev) =>
-      prev.map((item) =>
-        item.productId === productId && item.size === size
-          ? { ...item, quantity: newQty }
-          : item
-      )
-    );
-  };
-
-  const handleRemoveFromCart = (productId, size) => {
-    setCart((prev) =>
-      prev.filter((item) => !(item.productId === productId && item.size === size))
-    );
-  };
-
-  const handleCheckoutCart = async () => {
-    let lastCreatedOrder = null;
-    for (const item of cart) {
-      const createdOrder = await apiRequest('/orders', {
-        method: 'POST',
-        body: JSON.stringify({
-          productId: item.productId,
-          size: item.size,
-          quantity: item.quantity,
-        }),
-      });
-      setOrders((prev) => [createdOrder, ...prev]);
-      lastCreatedOrder = createdOrder;
-    }
-    await loadProducts();
-    setCart([]);
-    showOrderSuccessAndRedirect(lastCreatedOrder);
-  };
-
-  const totalCartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
-
   const loadProducts = async () => {
     try {
       setLoadingProducts(true);
@@ -209,6 +110,15 @@ export default function App() {
     }
   };
 
+  const loadCart = async () => {
+    try {
+      const data = await apiRequest('/cart');
+      setCart(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error('Failed to load cart:', err.message);
+    }
+  };
+
   useEffect(() => {
     loadProducts();
   }, []);
@@ -216,19 +126,144 @@ export default function App() {
   useEffect(() => {
     if (user) {
       loadOrders();
+      loadCart();
     } else {
       setOrders([]);
+      setCart([]);
     }
   }, [user]);
+
+  const handleAddToCart = async (productOrPayload, sizeArg, quantityArg) => {
+    const product = productOrPayload?.product || productOrPayload;
+    const size = productOrPayload?.size || sizeArg || 'M';
+    const quantity = Number(productOrPayload?.quantity ?? quantityArg ?? 1);
+
+    if (!product?.id) return;
+
+    // Optimistic UI update so it feels instant
+    setCart((prev) => {
+      const existingIndex = prev.findIndex(
+        (item) => item.productId === product.id && item.size === size
+      );
+      if (existingIndex > -1) {
+        const updated = [...prev];
+        updated[existingIndex] = {
+          ...updated[existingIndex],
+          quantity: updated[existingIndex].quantity + quantity,
+        };
+        return updated;
+      }
+      return [
+        ...prev,
+        {
+          productId: product.id,
+          name: product.name,
+          category: product.category,
+          price: Number(product.price || 0),
+          size,
+          quantity,
+        },
+      ];
+    });
+
+    try {
+      const updatedCart = await apiRequest('/cart', {
+        method: 'POST',
+        body: JSON.stringify({
+          productId: product.id,
+          size,
+          quantity,
+        }),
+      });
+      if (Array.isArray(updatedCart)) {
+        setCart(updatedCart);
+      }
+    } catch (err) {
+      console.error('Failed to sync cart add:', err.message);
+      await loadCart();
+    }
+  };
+
+  const handleUpdateCartQty = async (productId, size, newQty) => {
+    if (newQty <= 0) {
+      setCart((prev) =>
+        prev.filter((item) => !(item.productId === productId && item.size === size))
+      );
+    } else {
+      setCart((prev) =>
+        prev.map((item) =>
+          item.productId === productId && item.size === size
+            ? { ...item, quantity: newQty }
+            : item
+        )
+      );
+    }
+
+    try {
+      await apiRequest(`/cart/${productId}/${encodeURIComponent(size)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ quantity: newQty }),
+      });
+    } catch (err) {
+      console.error('Failed to update cart quantity:', err.message);
+      await loadCart();
+    }
+  };
+
+  const handleRemoveFromCart = async (productId, size) => {
+    setCart((prev) =>
+      prev.filter((item) => !(item.productId === productId && item.size === size))
+    );
+
+    try {
+      await apiRequest(`/cart/${productId}/${encodeURIComponent(size)}`, {
+        method: 'DELETE',
+      });
+    } catch (err) {
+      console.error('Failed to remove cart item:', err.message);
+      await loadCart();
+    }
+  };
+
+  const handleCheckoutCart = async () => {
+    let lastCreatedOrder = null;
+    for (const item of cart) {
+      const createdOrder = await apiRequest('/orders', {
+        method: 'POST',
+        body: JSON.stringify({
+          productId: item.productId,
+          size: item.size,
+          quantity: item.quantity,
+        }),
+      });
+      setOrders((prev) => [createdOrder, ...prev]);
+      lastCreatedOrder = createdOrder;
+    }
+
+    try {
+      await apiRequest('/cart', { method: 'DELETE' });
+    } catch (err) {
+      console.error('Failed to clear backend cart:', err.message);
+    }
+
+    await loadProducts();
+    setCart([]);
+    showOrderSuccessAndRedirect(lastCreatedOrder);
+  };
+
+  const totalCartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   const handleLogout = () => {
     setScreenPhase('fading-out');
     setTimeout(() => {
       localStorage.removeItem('loomhouse_token');
       localStorage.removeItem('loomhouse_user');
+      localStorage.removeItem('loomhouse_cart');
       window.history.replaceState(null, '', window.location.pathname);
       window.scrollTo(0, 0);
       setUser(null);
+      setCart([]);
+      setOrders([]);
       setScreenPhase('visible');
     }, 200);
   };
@@ -530,7 +565,7 @@ function CartPage({ cart, onUpdateQty, onRemove, onCheckout, onBrowseProducts })
                   <tr key={`${item.productId}-${item.size}`}>
                     <td style={{ fontWeight: 600 }}>{item.name}</td>
                     <td>{item.size}</td>
-                    <td>₹{item.price.toLocaleString('en-IN')}</td>
+                    <td>₹{Number(item.price || 0).toLocaleString('en-IN')}</td>
                     <td style={{ textAlign: 'center' }}>
                       <div
                         style={{
@@ -562,7 +597,7 @@ function CartPage({ cart, onUpdateQty, onRemove, onCheckout, onBrowseProducts })
                       </div>
                     </td>
                     <td style={{ fontWeight: 600 }}>
-                      ₹{(item.price * item.quantity).toLocaleString('en-IN')}
+                      ₹{(Number(item.price || 0) * item.quantity).toLocaleString('en-IN')}
                     </td>
                     <td>
                       <button

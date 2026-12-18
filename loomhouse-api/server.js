@@ -5,10 +5,10 @@ const pool = require('./db');
 const authRoutes = require('./routes/authRoutes');
 const productRoutes = require('./routes/productRoutes');
 const orderRoutes = require('./routes/orderRoutes');
+const cartRoutes = require('./routes/cartRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 
 const app = express();
-
 // Middleware (supports local dev + deployed frontends, and large base64 product images)
 app.use(
   cors({
